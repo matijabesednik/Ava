@@ -109,4 +109,18 @@ class WakeAudioShaperTest {
         val audio = chunk(100)
         assertEquals(listOf(audio), shaper.stream(audio))
     }
+
+    @Test
+    fun should_measure_the_loudness_of_the_last_second() {
+        val shaper = WakeAudioShaper(lookbackMs = 0)
+        assertEquals(null, shaper.loudness())
+        repeat(100) { shaper.idle(chunk(0)) }
+        assertEquals(null, shaper.loudness())
+        // A level of 1/10 of full scale is -20 dBFS, the older silence is forgotten
+        repeat(100) { shaper.idle(chunk(3277)) }
+        assertEquals(-20f, shaper.loudness()!!, 0.01f)
+        // Half as loud is 6 dB less
+        repeat(100) { shaper.idle(chunk(1638)) }
+        assertEquals(-26f, shaper.loudness()!!, 0.05f)
+    }
 }

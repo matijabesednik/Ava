@@ -1,6 +1,8 @@
 package com.example.ava.esphome.voiceassistant
 
 import com.google.protobuf.ByteString
+import kotlin.math.abs
+import kotlin.math.log10
 
 /**
  * Shapes the microphone audio sent to the pipeline around a wake word detection, so that the words
@@ -56,6 +58,17 @@ class WakeAudioShaper(
         while (historySize - history.first().size() >= maxSize) {
             historySize -= history.removeFirst().size()
         }
+    }
+
+    /**
+     * Loudness (RMS in dBFS) of the history, which ends with the wake word when called on a detection.
+     * Null without any sound to measure.
+     */
+    fun loudness(): Float? {
+        var sum = 0.0
+        var count = 0
+        history.forEach { it.forEachSample { sample -> sum += sample.toDouble() * sample; count++ } }
+        return if (sum > 0) (10 * log10(sum / count / (32768.0 * 32768.0))).toFloat() else null
     }
 
     /**
@@ -157,14 +170,16 @@ class WakeAudioShaper(
         /** Largest absolute value of the 16 bit little endian samples */
         private fun ByteString.peak(): Int {
             var max = 0
+            forEachSample { max = maxOf(max, abs(it)) }
+            return max
+        }
+
+        private inline fun ByteString.forEachSample(action: (Int) -> Unit) {
             var i = 0
             while (i + 1 < size()) {
-                val sample = ((byteAt(i + 1).toInt() shl 8) or (byteAt(i).toInt() and 0xff)).toShort().toInt()
-                val abs = if (sample < 0) -sample else sample
-                if (abs > max) max = abs
+                action(((byteAt(i + 1).toInt() shl 8) or (byteAt(i).toInt() and 0xff)).toShort().toInt())
                 i += 2
             }
-            return max
         }
     }
 }

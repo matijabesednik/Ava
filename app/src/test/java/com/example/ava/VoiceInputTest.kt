@@ -32,6 +32,7 @@ class VoiceInputTest {
         activeWakeWords: List<String> = availableWakeWords.map { it.id },
         activeStopWords: List<String> = availableStopWords.map { it.id },
         muted: SettingState<Boolean> = stubSettingState(false),
+        onWakeLoudness: (Float) -> Unit = {},
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ) = VoiceInputImpl(
         microphone = flowOf(microphone),
@@ -41,6 +42,7 @@ class VoiceInputTest {
         activeWakeWords = stubSettingState(activeWakeWords),
         activeStopWords = stubSettingState(activeStopWords),
         muted = muted,
+        onWakeLoudness = onWakeLoudness,
         dispatcher = dispatcher
     )
 
@@ -159,6 +161,25 @@ class VoiceInputTest {
         val result = voiceInput.start().first()
         assert(result is AudioResult.WakeDetected)
         assertEquals(true, voiceInput.isStreaming)
+    }
+
+    @Test
+    fun should_report_loudness_before_wake_detected() = runTest {
+        val wakeWords = listOf(stubWakeWordWithId(id = "wake", wakeWord = "wake"))
+        val reported = mutableListOf<Float>()
+        val voiceInput = createVoiceInput(
+            microphone = object : StubMicrophone() {
+                override fun read(): ByteBuffer = ByteBuffer.wrap(ByteArray(320) { 16 })
+            },
+            wakeWord = object : StubWakeWord() {
+                override fun detect(audio: ByteBuffer): List<String> = wakeWords.map { it.id }
+            },
+            availableWakeWords = wakeWords,
+            onWakeLoudness = { reported.add(it) }
+        )
+
+        voiceInput.start().first()
+        assertEquals(1, reported.size)
     }
 
     @Test

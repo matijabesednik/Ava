@@ -80,6 +80,10 @@ class VoiceInputImpl(
      * see [WakeAudioShaper].
      */
     private val preRollMs: suspend () -> Int = { 0 },
+    /**
+     * Called with the loudness in dBFS of each wake word detected while not streaming.
+     */
+    private val onWakeLoudness: (Float) -> Unit = {},
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : VoiceInput {
     private data class InputConfig(
@@ -132,6 +136,7 @@ class VoiceInputImpl(
                             // is kept while the pipeline starts and the wake sound plays
                             if (!isStreaming) {
                                 isStreaming = true
+                                shaper.loudness()?.let(onWakeLoudness)
                                 shaper.wake()
                             }
                             send(AudioResult.WakeDetected(detected.wakeWord.wake_word))

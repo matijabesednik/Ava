@@ -12,6 +12,7 @@ import com.example.ava.esphome.android.mediaplayer.media3MediaPlayer
 import com.example.ava.esphome.android.microphone.audioRecordMicrophoneFlow
 import com.example.ava.esphome.android.wakeword.MicroWakeWord
 import com.example.ava.esphome.entities.MediaPlayerEntity
+import com.example.ava.esphome.entities.SensorEntity
 import com.example.ava.esphome.entities.SwitchEntity
 import com.example.ava.esphome.voiceassistant.VoiceAssistant
 import com.example.ava.esphome.voiceassistant.VoiceInputImpl
@@ -26,6 +27,7 @@ import com.example.ava.settings.availableWakeWords
 import com.example.esphomeproto.api.VoiceAssistantFeature
 import com.example.esphomeproto.api.deviceInfoResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableSharedFlow
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 
@@ -41,6 +43,8 @@ class DeviceBuilder @Inject constructor(
         // Need a reference to voiceOutput as it needs to be passed to
         // both the VoiceAssistant and MediaPlayerEntity
         val voiceOutput = playerSettingsStore.toVoiceOutput()
+        // No replay: an old value sent again on a reconnect would look like a new wake-up
+        val wakeLoudness = MutableSharedFlow<Float>(extraBufferCapacity = 1)
         return EspHomeDevice(
             coroutineContext = coroutineContext,
             port = satelliteSettings.serverPort,
@@ -56,7 +60,7 @@ class DeviceBuilder @Inject constructor(
             },
             voiceAssistant = VoiceAssistant(
                 coroutineContext = coroutineContext,
-                voiceInput = microphoneSettingsStore.toVoiceInput(),
+                voiceInput = microphoneSettingsStore.toVoiceInput { wakeLoudness.tryEmit(it) },
                 voiceOutput = voiceOutput
             ),
             logger = TimberLogger(),
@@ -88,12 +92,19 @@ class DeviceBuilder @Inject constructor(
                     name = "Repeat Timer Sound",
                     objectId = "repeat_timer_sound",
                     getState = playerSettingsStore.repeatTimerFinishedSound
-                ) { playerSettingsStore.repeatTimerFinishedSound.set(it) }
+                ) { playerSettingsStore.repeatTimerFinishedSound.set(it) },
+                SensorEntity(
+                    key = 4,
+                    name = "Wake loudness",
+                    objectId = "wake_loudness",
+                    unitOfMeasurement = "dB",
+                    getState = wakeLoudness
+                )
             )
         )
     }
 
-    private fun MicrophoneSettingsStore.toVoiceInput() = VoiceInputImpl(
+    private fun MicrophoneSettingsStore.toVoiceInput(onWakeLoudness: (Float) -> Unit) = VoiceInputImpl(
         microphone = audioProcessingSettingsStore.toMicrophone(),
         wakeWord = MicroWakeWord(),
         availableWakeWords = { get().availableWakeWords(context) },
@@ -101,7 +112,8 @@ class DeviceBuilder @Inject constructor(
         activeWakeWords = activeWakeWords,
         activeStopWords = activeStopWords,
         muted = muted,
-        preRollMs = { audioProcessingSettingsStore.get().preRollMs }
+        preRollMs = { audioProcessingSettingsStore.get().preRollMs },
+        onWakeLoudness = onWakeLoudness
     )
 
     private fun AudioProcessingSettingsStore.toMicrophone() = audioRecordMicrophoneFlow(
