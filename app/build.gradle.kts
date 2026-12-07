@@ -17,15 +17,19 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = if (project.ext.has("versionCode"))
-            project.ext.get("versionCode").toString().toInt() else 1
+            project.ext.get("versionCode").toString().toInt() else 101
         versionName = if (project.ext.has("versionName"))
-            project.ext.get("versionName").toString() else "0.0.0"
+            project.ext.get("versionName").toString() else "v0.6.2-panel1"
         base.archivesName = "Ava-$versionName"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            // Installs beside the upstream app
+            applicationIdSuffix = ".pr92"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

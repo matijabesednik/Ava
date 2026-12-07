@@ -112,7 +112,7 @@ class DeviceBuilder @Inject constructor(
         activeWakeWords = activeWakeWords,
         activeStopWords = activeStopWords,
         muted = muted,
-        preRollMs = { audioProcessingSettingsStore.get().preRollMs },
+        preRollMs = { 0 },
         onWakeLoudness = onWakeLoudness
     )
 
